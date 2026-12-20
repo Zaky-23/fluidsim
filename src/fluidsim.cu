@@ -230,6 +230,8 @@ struct {
     bool hide{false};
   } ui;
   struct {
+    unsigned width{800};
+    unsigned height{800};
     float diffusion{0.0001f};
     float viscosity{0.0001f};
     float delta_time{0.0167f};
@@ -249,7 +251,7 @@ int Initialize(int width, int height) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
   float kMainDisplayScale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
-  context.window.handle = SDL_CreateWindow("GPU Accelerated 2D Fluid Simulation", width, height, SDL_WINDOW_OPENGL);
+  context.window.handle = SDL_CreateWindow("GPU Accelerated 2D Fluid Simulation", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
   if (!context.window.handle) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to create window: %s", SDL_GetError());
     return EXIT_FAILURE;
@@ -286,7 +288,7 @@ int Initialize(int width, int height) {
   glBindTexture(GL_TEXTURE_2D, context.gl.texture);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, context.simulation.width, context.simulation.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
   glBindTexture(GL_TEXTURE_2D, 0);
 
   cudaGraphicsGLRegisterImage(&context.cuda_texture, context.gl.texture, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsSurfaceLoadStore);
@@ -297,7 +299,13 @@ int Initialize(int width, int height) {
   context.running = true;
   context.window.width = width;
   context.window.height = height;
-  context.domain = FluidDomain2D<kMaxLinearSolverIterations>(static_cast<unsigned>(width), static_cast<unsigned>(height), context.simulation.diffusion, context.simulation.viscosity, context.simulation.delta_time);
+  context.domain = FluidDomain2D<kMaxLinearSolverIterations>(
+    context.simulation.width,
+    context.simulation.height,
+    context.simulation.diffusion,
+    context.simulation.viscosity,
+    context.simulation.delta_time
+    );
 
   return EXIT_SUCCESS;
 }
@@ -314,14 +322,16 @@ void Input() {
       case SDL_EVENT_QUIT:
         context.running = false;
         break;
-      case SDL_EVENT_WINDOW_RESIZED:
+      case SDL_EVENT_WINDOW_RESIZED: {
         glViewport(0, 0, event.window.data1, event.window.data2);
-        // TODO: Maybe resize device grids as well labghit ze3ma
+        context.window.width = event.window.data1;
+        context.window.height = event.window.data2;
         break;
+      }
       case SDL_EVENT_MOUSE_BUTTON_DOWN: {
         if (!context.ui.io->WantCaptureMouse && SDL_BUTTON_LEFT == event.button.button) {
-          const auto x = static_cast<unsigned>(event.button.x);
-          const auto y = static_cast<unsigned>(event.button.y);
+          const auto x = static_cast<unsigned>(event.button.x / context.window.width * context.simulation.width);
+          const auto y = static_cast<unsigned>(event.button.y / context.window.height * context.simulation.height);
           context.domain.AddDensity(x, y, context.simulation.dye_amount, context.simulation.brush_raidus);
         }
         break;
@@ -337,8 +347,9 @@ void Input() {
           context.input_state.has_prev = true;
           const float dx = event.motion.xrel;
           const float dy = event.motion.yrel;
-          const auto x = static_cast<unsigned>(event.motion.x);
-          const auto y = static_cast<unsigned>(event.motion.y);
+          const auto x = static_cast<unsigned>(event.motion.x / context.window.width * context.simulation.width);
+          const auto y = static_cast<unsigned>(event.motion.y / context.window.height * context.simulation.height);
+
           context.domain.AddDensity(x, y, context.simulation.dye_amount, context.simulation.brush_raidus);
           context.domain.AddVelocity(x, y, float2{.x = dx, .y = dy}, context.simulation.brush_raidus);
         }
@@ -381,8 +392,8 @@ void Render() {
   cudaCreateSurfaceObject(&surface_object, &resource_desc);
 
   constexpr dim3 kBlockDim(32, 32);
-  const dim3 kGridDim((context.window.width + kBlockDim.x - 1) / kBlockDim.x, (context.window.height + kBlockDim.y - 1) / kBlockDim.y);
-  kernel::WriteDensityToTexture<<<kGridDim, kBlockDim>>>(surface_object, context.domain.Density(), context.window.width, context.window.height);
+  const dim3 kGridDim((context.simulation.width + kBlockDim.x - 1) / kBlockDim.x, (context.simulation.height + kBlockDim.y - 1) / kBlockDim.y);
+  kernel::WriteDensityToTexture<<<kGridDim, kBlockDim>>>(surface_object, context.domain.Density(), context.domain.Width(), context.domain.Height());
 
   cudaDeviceSynchronize();
 
@@ -391,7 +402,7 @@ void Render() {
 
   // glBindFramebuffer(GL_READ_FRAMEBUFFER, context.gl.framebuffer);
   // glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-  glBlitNamedFramebuffer(context.gl.framebuffer, 0, 0, 0, context.window.width, context.window.height, 0, 0, context.window.width, context.window.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  glBlitNamedFramebuffer(context.gl.framebuffer, 0, 0, 0, context.simulation.width, context.simulation.height, 0, 0, context.window.width, context.window.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
   // glBlitFramebuffer(0, 0, context.window.width, context.window.height, 0, 0, context.window.width, context.window.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
   ImGui_ImplOpenGL3_NewFrame();
@@ -410,7 +421,7 @@ void Render() {
     }
    ImGui::SliderFloat("Dye Amount", &context.simulation.dye_amount, 0.f, 300.f);
    ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 15);
-
+  // sk-unsloth-29ef5a212737829e771194e228ac1284
    ImGui::Text("Frame time %.3f ms/frame (%.1f FPS)", 1000.0f / context.ui.io->Framerate, context.ui.io->Framerate);
    ImGui::End();
    ImGui::Render();
