@@ -141,18 +141,6 @@ __global__ void static ComputeVelocity(float2* velocity, const float* pressure, 
   velocity[I(x, y)].x -= grad_scale * (pressure[I(x + 1, y)] - pressure[I(x - 1, y)]);
   velocity[I(x, y)].y -= grad_scale * (pressure[I(x, y + 1)] - pressure[I(x, y - 1)]);
 }
-
-template <typename T>
-__global__ void Add2D(T* a, const T* b, unsigned width, unsigned height) {
-  const unsigned x = blockIdx.x * blockDim.x + threadIdx.x;
-  const unsigned y = blockIdx.y * blockDim.y + threadIdx.y;
-
-  if (x >= width || y >= height) {
-    return;
-  }
-
-  a[I(x, y)] = a[I(x, y)] + b[I(x, y)];
-}
 }  // namespace kernel
 
 inline void SetBoundaryVector(device::VectorField& v) {

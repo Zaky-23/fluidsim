@@ -16,7 +16,7 @@
 
 #include "solver.cuh"
 
-constexpr std::size_t kMaxLinearSolverIterations = 30;
+constexpr std::size_t kMaxLinearSolverIterations = 12;
 
 namespace kernel {
 #define I(x, y) ((static_cast<std::size_t>(y) * width) + (x))
@@ -80,8 +80,6 @@ __global__ void AddBrush(float* field, int cx, int cy, int radius, unsigned widt
   }
 }
 
-#undef I
-
 __global__ void WriteDensityToTexture(cudaSurfaceObject_t surfObj, const float* density, unsigned width, unsigned height) {
   const unsigned x = blockIdx.x * blockDim.x + threadIdx.x;
   const unsigned y = blockIdx.y * blockDim.y + threadIdx.y;
@@ -90,15 +88,13 @@ __global__ void WriteDensityToTexture(cudaSurfaceObject_t surfObj, const float* 
     // y coordinate ta3 el simulation grid yebda mel fo9 lel ta7t tsema na9alboh pcq OpenGL
     // yebda mel ta7t lel fo9
     const unsigned kSrcY = height - 1 - y;
-    // const float kDensity = cuda::std::clamp(density[static_cast<std::size_t>(kSrcY) * width + x], 0.0f, 255.0f);
-    const float kT = cuda::std::clamp(density[static_cast<std::size_t>(kSrcY) * width + x] / 255.0f, 0.0f, 1.0f);
-    // const auto kColor = static_cast<unsigned char>(kDensity);
-    // const uchar4 kPixel = make_uchar4(kColor, kColor, kColor, 255);
+    const float kT = cuda::std::clamp(density[I(x, kSrcY)] / 255.0f, 0.0f, 1.0f);
     const uchar4 kPixel = SampleColorRamp(cuda::std::pow(kT, 0.7f));
 
     surf2Dwrite(kPixel, surfObj, x * sizeof(uchar4), y);
   }
 }
+#undef I
 }  // namespace kernel
 
 namespace fluidsim {
@@ -162,8 +158,6 @@ class FluidDomain2D {
 
     DiffuseScalar<Iterations>(old_density_, density_, scratch_scalar_, diffusion_, dt_);
     AdvectScalar(density_, old_density_, u1_, dt_);
-
-    cudaDeviceSynchronize();
   }
 
   [[nodiscard]]
@@ -180,6 +174,20 @@ class FluidDomain2D {
   void UpdateViscosity(float val) { viscosity_ = val; }
 
   void UpdateDeltaTime(float val) { dt_ = val; }
+
+  void Resize(unsigned width, unsigned height) {
+    Destroy();
+    width_ = width;
+    height_ = height;
+    old_density_ = device::ScalarField(width, height);
+    density_ = device::ScalarField(width, height);
+    pressure_ = device::ScalarField(width, height);
+    divergence_ = device::ScalarField(width, height);
+    u0_ = device::VectorField(width, height);
+    u1_ = device::VectorField(width, height);
+    scratch_scalar_ = device::ScalarField(width, height);
+    scratch_vector_ = device::VectorField(width, height);
+  }
 
   void Destroy() {
     old_density_.Destroy();
@@ -228,10 +236,13 @@ struct {
   struct {
     ImGuiIO* io{nullptr};
     bool hide{false};
+    bool update_simulation_size{false};
   } ui;
   struct {
-    unsigned width{800};
-    unsigned height{800};
+    unsigned width{1920};
+    unsigned height{1080};
+    unsigned new_width{800};
+    unsigned new_height{600};
     float diffusion{0.0001f};
     float viscosity{0.0001f};
     float delta_time{0.0167f};
@@ -282,8 +293,6 @@ int Initialize(int width, int height) {
   ImGui_ImplSDL3_InitForOpenGL(context.window.handle, context.gl.context);
   ImGui_ImplOpenGL3_Init(nullptr);
 
-  glViewport(0, 0, width, height);
-
   glCreateTextures(GL_TEXTURE_2D, 1, &context.gl.texture);
   glBindTexture(GL_TEXTURE_2D, context.gl.texture);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -306,6 +315,8 @@ int Initialize(int width, int height) {
     context.simulation.viscosity,
     context.simulation.delta_time
     );
+
+  glViewport(0, 0, width, height);
 
   return EXIT_SUCCESS;
 }
@@ -371,14 +382,30 @@ void Input() {
 }
 
 void Step() {
+  if (context.ui.update_simulation_size) {
+    glDeleteFramebuffers(1, &context.gl.framebuffer);
+    glDeleteTextures(1, &context.gl.texture);
+
+    glCreateTextures(GL_TEXTURE_2D, 1, &context.gl.texture);
+    glBindTexture(GL_TEXTURE_2D, context.gl.texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, context.simulation.width, context.simulation.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    cudaGraphicsGLRegisterImage(&context.cuda_texture, context.gl.texture, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsSurfaceLoadStore);
+
+    glCreateFramebuffers(1, &context.gl.framebuffer);
+    glNamedFramebufferTexture(context.gl.framebuffer, GL_COLOR_ATTACHMENT0, context.gl.texture, 0);
+
+    context.ui.update_simulation_size = false;
+    context.domain.Resize(context.simulation.width, context.simulation.height);
+  }
+
   context.domain.Step();
 }
 
 void Render() {
-  glViewport(0, 0, context.window.width, context.window.height);
-  // glClearColor(0.f, 0.f, 0.f, 1.0f);
-  // glClear(GL_COLOR_BUFFER_BIT);
-
   cudaGraphicsMapResources(1, &context.cuda_texture);
 
   cudaArray_t device_array;
@@ -399,11 +426,7 @@ void Render() {
 
   cudaDestroySurfaceObject(surface_object);
   cudaGraphicsUnmapResources(1, &context.cuda_texture, nullptr);
-
-  // glBindFramebuffer(GL_READ_FRAMEBUFFER, context.gl.framebuffer);
-  // glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
   glBlitNamedFramebuffer(context.gl.framebuffer, 0, 0, 0, context.simulation.width, context.simulation.height, 0, 0, context.window.width, context.window.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-  // glBlitFramebuffer(0, 0, context.window.width, context.window.height, 0, 0, context.window.width, context.window.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
   ImGui_ImplOpenGL3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
@@ -419,9 +442,15 @@ void Render() {
     if (ImGui::InputFloat("Delta Time", &context.simulation.delta_time, 0, 0, "%.4f")) {
       context.domain.UpdateDeltaTime(context.simulation.delta_time);
     }
+   ImGui::InputScalarN("Simulation Size", ImGuiDataType_U32, &context.simulation.new_width, 2);
+   if (ImGui::Button("Update Size")) {
+     context.ui.update_simulation_size = true;
+     context.simulation.width = context.simulation.new_width;
+     context.simulation.height = context.simulation.new_height;
+   }
    ImGui::SliderFloat("Dye Amount", &context.simulation.dye_amount, 0.f, 300.f);
    ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 15);
-  // sk-unsloth-29ef5a212737829e771194e228ac1284
+
    ImGui::Text("Frame time %.3f ms/frame (%.1f FPS)", 1000.0f / context.ui.io->Framerate, context.ui.io->Framerate);
    ImGui::End();
    ImGui::Render();
@@ -435,7 +464,6 @@ void Terminate() {
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();
   ImGui::DestroyContext();
-
   context.domain.Destroy();
 
   cudaGraphicsUnregisterResource(context.cuda_texture);
