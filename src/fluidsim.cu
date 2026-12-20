@@ -432,28 +432,30 @@ void Render() {
   ImGui_ImplSDL3_NewFrame();
   ImGui::NewFrame();
   ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_FirstUseEver);
- if (!context.ui.hide && ImGui::Begin("Menu", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize)) {
-    if (ImGui::InputFloat("Diffusion", &context.simulation.diffusion, 0, 0, "%.4f")) {
-      context.domain.UpdateDiffusion(context.simulation.diffusion);
-    }
-    if (ImGui::InputFloat("Viscosity", &context.simulation.viscosity, 0, 0, "%.4f")) {
-      context.domain.UpdateViscosity(context.simulation.viscosity);
-    }
-    if (ImGui::InputFloat("Delta Time", &context.simulation.delta_time, 0, 0, "%.4f")) {
-      context.domain.UpdateDeltaTime(context.simulation.delta_time);
-    }
-   ImGui::InputScalarN("Simulation Size", ImGuiDataType_U32, &context.simulation.new_width, 2);
-   if (ImGui::Button("Update Size")) {
-     context.ui.update_simulation_size = true;
-     context.simulation.width = context.simulation.new_width;
-     context.simulation.height = context.simulation.new_height;
-   }
-   ImGui::SliderFloat("Dye Amount", &context.simulation.dye_amount, 0.f, 255.f);
-   ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 15);
+  if (!context.ui.hide) {
+    if (ImGui::Begin("Menu", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
+      if (ImGui::InputFloat("Diffusion", &context.simulation.diffusion, 0, 0, "%.4f")) {
+        context.domain.UpdateDiffusion(context.simulation.diffusion);
+      }
+      if (ImGui::InputFloat("Viscosity", &context.simulation.viscosity, 0, 0, "%.4f")) {
+        context.domain.UpdateViscosity(context.simulation.viscosity);
+      }
+      if (ImGui::InputFloat("Delta Time", &context.simulation.delta_time, 0, 0, "%.4f")) {
+        context.domain.UpdateDeltaTime(context.simulation.delta_time);
+      }
+      ImGui::InputScalarN("Simulation Size", ImGuiDataType_U32, &context.simulation.new_width, 2);
+      if (ImGui::Button("Update Size")) {
+        context.ui.update_simulation_size = true;
+        context.simulation.width = context.simulation.new_width;
+        context.simulation.height = context.simulation.new_height;
+      }
+      ImGui::SliderFloat("Dye Amount", &context.simulation.dye_amount, 0.f, 255.f);
+      ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 15);
 
-   ImGui::Text("Frame time %.3f ms/frame (%.1f FPS)", 1000.0f / context.ui.io->Framerate, context.ui.io->Framerate);
- }
-  ImGui::End();
+      ImGui::Text("Frame time %.3f ms/frame (%.1f FPS)", 1000.0f / context.ui.io->Framerate, context.ui.io->Framerate);
+    }
+    ImGui::End();
+  }
   ImGui::Render();
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
