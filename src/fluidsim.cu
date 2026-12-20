@@ -449,7 +449,7 @@ void Render() {
      context.simulation.height = context.simulation.new_height;
    }
    ImGui::SliderFloat("Dye Amount", &context.simulation.dye_amount, 0.f, 255.f);
-   ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 50);
+   ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 15);
 
    ImGui::Text("Frame time %.3f ms/frame (%.1f FPS)", 1000.0f / context.ui.io->Framerate, context.ui.io->Framerate);
  }
