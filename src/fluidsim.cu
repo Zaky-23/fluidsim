@@ -241,11 +241,11 @@ struct {
   struct {
     unsigned width{1920};
     unsigned height{1080};
-    unsigned new_width{800};
-    unsigned new_height{600};
+    unsigned new_width{1920};
+    unsigned new_height{1080};
     float diffusion{0.0001f};
     float viscosity{0.0001f};
-    float delta_time{0.0167f};
+    float delta_time{0.0001f};
     float dye_amount{100.f};
     int brush_raidus{10};
   } simulation;
@@ -449,13 +449,13 @@ void Render() {
      context.simulation.height = context.simulation.new_height;
    }
    ImGui::SliderFloat("Dye Amount", &context.simulation.dye_amount, 0.f, 300.f);
-   ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 15);
+   ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 50);
 
    ImGui::Text("Frame time %.3f ms/frame (%.1f FPS)", 1000.0f / context.ui.io->Framerate, context.ui.io->Framerate);
-   ImGui::End();
-   ImGui::Render();
-   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
  }
+  ImGui::End();
+  ImGui::Render();
+  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
   SDL_GL_SwapWindow(context.window.handle);
 }
