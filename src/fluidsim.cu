@@ -151,10 +151,10 @@ class FluidDomain2D {
 
   void Step() {
     DiffuseVector<Iterations>(u0_, u1_, scratch_vector_, viscosity_, dt_);
-    Project<Iterations>(u0_, u1_, pressure_, divergence_, scratch_scalar_);
+    Project<Iterations>(u0_, pressure_, divergence_, scratch_scalar_);
 
     AdvectVector(u1_, u0_, u0_, dt_);
-    Project<Iterations>(u1_, u0_, pressure_, divergence_, scratch_scalar_);
+    Project<Iterations>(u1_, pressure_, divergence_, scratch_scalar_);
 
     DiffuseScalar<Iterations>(old_density_, density_, scratch_scalar_, diffusion_, dt_);
     AdvectScalar(density_, old_density_, u1_, dt_);
@@ -300,7 +300,7 @@ int Initialize(int width, int height) {
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, context.simulation.width, context.simulation.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
   glBindTexture(GL_TEXTURE_2D, 0);
 
-  cudaGraphicsGLRegisterImage(&context.cuda_texture, context.gl.texture, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsSurfaceLoadStore);
+  cudaGraphicsGLRegisterImage(&context.cuda_texture, context.gl.texture, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsWriteDiscard);
 
   glCreateFramebuffers(1, &context.gl.framebuffer);
   glNamedFramebufferTexture(context.gl.framebuffer, GL_COLOR_ATTACHMENT0, context.gl.texture, 0);
@@ -383,6 +383,10 @@ void Input() {
 
 void Step() {
   if (context.ui.update_simulation_size) {
+    context.simulation.width = context.simulation.new_width;
+    context.simulation.height = context.simulation.new_height;
+
+    cudaGraphicsUnregisterResource(context.cuda_texture);
     glDeleteFramebuffers(1, &context.gl.framebuffer);
     glDeleteTextures(1, &context.gl.texture);
 
@@ -422,8 +426,6 @@ void Render() {
   const dim3 kGridDim((context.simulation.width + kBlockDim.x - 1) / kBlockDim.x, (context.simulation.height + kBlockDim.y - 1) / kBlockDim.y);
   kernel::WriteDensityToTexture<<<kGridDim, kBlockDim>>>(surface_object, context.domain.Density(), context.domain.Width(), context.domain.Height());
 
-  cudaDeviceSynchronize();
-
   cudaDestroySurfaceObject(surface_object);
   cudaGraphicsUnmapResources(1, &context.cuda_texture, nullptr);
   glBlitNamedFramebuffer(context.gl.framebuffer, 0, 0, 0, context.simulation.width, context.simulation.height, 0, 0, context.window.width, context.window.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
@@ -446,8 +448,6 @@ void Render() {
       ImGui::InputScalarN("Simulation Size", ImGuiDataType_U32, &context.simulation.new_width, 2);
       if (ImGui::Button("Update Size")) {
         context.ui.update_simulation_size = true;
-        context.simulation.width = context.simulation.new_width;
-        context.simulation.height = context.simulation.new_height;
       }
       ImGui::SliderFloat("Dye Amount", &context.simulation.dye_amount, 0.f, 255.f);
       ImGui::SliderInt("Brush Radius", &context.simulation.brush_raidus, 1, 15);

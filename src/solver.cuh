@@ -225,7 +225,7 @@ inline void AdvectScalar(device::ScalarField& s1, const device::ScalarField& s0,
 }
 
 template <unsigned Iterations>
-void Project(device::VectorField& velocity, device::VectorField& scratch, device::ScalarField& pressure, device::ScalarField& divergence, device::ScalarField& scratch_scalar) {
+void Project(device::VectorField& velocity, device::ScalarField& pressure, device::ScalarField& divergence, device::ScalarField& scratch_scalar) {
   const float kScale = 0.5f / static_cast<float>(std::min<unsigned>(velocity.Width() - 2, velocity.Height() - 2));
   const float kGradScale = 0.5f * static_cast<float>(std::min<unsigned>(velocity.Width() - 2, velocity.Height() - 2));
 
@@ -240,8 +240,6 @@ void Project(device::VectorField& velocity, device::VectorField& scratch, device
 
   kernel::ComputeVelocity<<<kGridDim, kBlockDim>>>(velocity.Data(), pressure.Data(), kGradScale, velocity.Width(), velocity.Height());
   SetBoundaryVector(velocity);
-
-  scratch.Clear();
 }
 #undef I
 
