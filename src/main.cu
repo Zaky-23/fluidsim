@@ -1,7 +1,9 @@
 #include "fluidsim.cuh"
 
 int main() {
-  fluidsim::Initialize(1280, 720);
+  if (fluidsim::Initialize(1280, 720)) {
+    return 1;
+  }
 
   while (fluidsim::IsRunning()) {
     fluidsim::Input();

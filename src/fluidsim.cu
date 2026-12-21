@@ -261,7 +261,7 @@ int Initialize(int width, int height) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-  float kMainDisplayScale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+  const float kMainDisplayScale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
   context.window.handle = SDL_CreateWindow("GPU Accelerated 2D Fluid Simulation", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
   if (!context.window.handle) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to create window: %s", SDL_GetError());
@@ -428,6 +428,7 @@ void Render() {
 
   cudaDestroySurfaceObject(surface_object);
   cudaGraphicsUnmapResources(1, &context.cuda_texture, nullptr);
+
   glBlitNamedFramebuffer(context.gl.framebuffer, 0, 0, 0, context.simulation.width, context.simulation.height, 0, 0, context.window.width, context.window.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
 
   ImGui_ImplOpenGL3_NewFrame();
