@@ -100,7 +100,5 @@ and the Jacobi solver iterates 30 times per linear solve.
 
 ## Notes
 
-- The simulation grid is allocated at the initial window size; resizing the window currently
-  only updates the viewport, not the device grids.
 - The final blit to the screen uses bilinear filtering (`GL_LINEAR`), so the dye texture is
   smoothly interpolated rather than pixelated.
