@@ -231,9 +231,6 @@ struct {
   } gl;
   cudaGraphicsResource_t cuda_texture{nullptr};
   struct {
-    bool has_prev = false;
-  } input_state;
-  struct {
     ImGuiIO* io{nullptr};
     bool hide{false};
     bool update_simulation_size{false};
@@ -347,15 +344,8 @@ void Input() {
         }
         break;
       }
-      case SDL_EVENT_MOUSE_BUTTON_UP: {
-        if (!context.ui.io->WantCaptureMouse && SDL_BUTTON_LEFT == event.button.button) {
-          context.input_state.has_prev = false;
-        }
-        break;
-      }
       case SDL_EVENT_MOUSE_MOTION: {
         if (!context.ui.io->WantCaptureMouse && event.motion.state & SDL_BUTTON_LMASK) {
-          context.input_state.has_prev = true;
           const float dx = event.motion.xrel;
           const float dy = event.motion.yrel;
           const auto x = static_cast<unsigned>(event.motion.x / context.window.width * context.simulation.width);
