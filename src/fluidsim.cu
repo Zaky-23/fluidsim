@@ -397,7 +397,7 @@ void Step() {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, context.simulation.width, context.simulation.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    cudaGraphicsGLRegisterImage(&context.cuda_texture, context.gl.texture, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsSurfaceLoadStore);
+    cudaGraphicsGLRegisterImage(&context.cuda_texture, context.gl.texture, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsWriteDiscard);
 
     glCreateFramebuffers(1, &context.gl.framebuffer);
     glNamedFramebufferTexture(context.gl.framebuffer, GL_COLOR_ATTACHMENT0, context.gl.texture, 0);

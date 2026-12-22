@@ -95,10 +95,6 @@ The executable `fluidsim` is produced in the build directory (for example,
    the window.
 
 The fluid state is stored in device grids (`device::ScalarField` / `device::VectorField`)
-with one cell per simulation pixel. Boundary conditions are applied after each kernel pass,
-and the Jacobi solver iterates 30 times per linear solve.
-
-## Notes
-
-- The final blit to the screen uses bilinear filtering (`GL_LINEAR`), so the dye texture is
+with one cell per simulation pixel. Boundary conditions are applied after each kernel pass followed by the Jacobi solver.
+The final blit to the screen uses bilinear filtering (`GL_LINEAR`), so the dye texture is
   smoothly interpolated rather than pixelated.
